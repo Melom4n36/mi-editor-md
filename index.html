@@ -9,7 +9,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>Mi Editor MD Pro</title>
-    
+
     <!-- Librerías de estilos -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
@@ -129,8 +129,11 @@
         .katex-display { margin: 15px 0; overflow-x: auto; }
 
         @media (max-width: 800px) {
-            main { grid-template-columns: 1fr; }
-            .editor-panel { display: none; }
+            main { grid-template-columns: 1fr 1fr; }
+            #preview { padding: 20px; }
+            header { padding: 10px; }
+            .actions { gap: 5px; }
+            .actions button { padding: 6px 8px; }
         }
 
         @media print {
@@ -241,15 +244,19 @@
             const preview = document.getElementById('preview');
             const previewContainer = document.getElementById('previewContainer');
 
-            mermaid.initialize({ startOnLoad: false, theme: 'default' });
-            marked.setOptions({
-                highlight: function (code, lang) {
-                    if (lang && hljs.getLanguage(lang)) {
-                        try { return hljs.highlight(code, { language: lang }).value; } catch (__) {}
+            if (typeof mermaid !== 'undefined') {
+                mermaid.initialize({ startOnLoad: false, theme: 'default' });
+            }
+            if (typeof marked !== 'undefined') {
+                marked.setOptions({
+                    highlight: function (code, lang) {
+                        if (typeof hljs !== 'undefined' && lang && hljs.getLanguage(lang)) {
+                            try { return hljs.highlight(code, { language: lang }).value; } catch (__) {}
+                        }
+                        return code;
                     }
-                    return code;
-                }
-            });
+                });
+            }
 
             const textoInicial = "# Documento de Prueba\n\nPega un texto plano de un PDF y haz clic en **Auto-Formatear**.\n\nTambién puedes usar matemáticas: $E = mc^2$\n\n```mermaid\ngraph TD;\n    A-->B;\n```";
 
@@ -259,7 +266,11 @@
             } catch (e) { editor.value = textoInicial; }
 
             function renderizar() {
-                preview.innerHTML = marked.parse(editor.value);
+                if (typeof marked !== 'undefined') {
+                    preview.innerHTML = marked.parse(editor.value);
+                } else {
+                    preview.textContent = editor.value;
+                }
                 
                 if (typeof renderMathInElement !== 'undefined') {
                     renderMathInElement(preview, {
@@ -310,7 +321,9 @@
                 document.body.classList.toggle('dark-mode');
                 const isDark = document.body.classList.contains('dark-mode');
                 themeToggle.textContent = isDark ? '☀️' : '🌙';
-                mermaid.initialize({ startOnLoad: false, theme: isDark ? 'dark' : 'default' });
+                if (typeof mermaid !== 'undefined') {
+                    mermaid.initialize({ startOnLoad: false, theme: isDark ? 'dark' : 'default' });
+                }
                 renderizar();
             });
 
@@ -397,43 +410,43 @@
             });
 
             document.getElementById('downloadBtn').addEventListener('click', () => { window.print(); });
-        });
-    </script> <!-- ¡AQUÍ ESTABA EL ERROR! Faltaba este cierre -->
-    
-    <script>
-        if ('serviceWorker' in navigator) {
-            window.addEventListener('load', () => {
-                navigator.serviceWorker.register('./sw.js')
-                    .then(reg => console.log('Service Worker registrado', reg))
-                    .catch(err => console.log('Error al registrar SW', err));
-            });
-        }
-            // =========================================
-            // LÓGICA PARA CARGAR ARCHIVOS .MD (Botón y Drag & Drop)
-            // =========================================
+
             const fileInput = document.getElementById('fileInput');
             const openFileBtn = document.getElementById('openFileBtn');
             const editorPanel = document.querySelector('.editor-panel');
 
-            // Al hacer clic en el botón, abrimos el explorador de archivos
-            openFileBtn.addEventListener('click', () => {
-                fileInput.click();
-            });
-
-            // Cuando el usuario selecciona un archivo en el explorador
-            fileInput.addEventListener('change', (e) => {
-                const file = e.target.files[0];
-                if (file) {
-                    handleFile(file);
+            function handleFile(file) {
+                if (!/\.md$/i.test(file.name) && !/\.txt$/i.test(file.name)) {
+                    alert('Por favor, sube solo archivos .md o .txt');
+                    return;
                 }
-                fileInput.value = ''; // Limpiar para permitir subir el mismo archivo otra vez
+
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    editor.value = event.target.result;
+                    renderizar();
+                    guardar();
+
+                    const h1Match = editor.value.match(/^#\s+(.+)$/m);
+                    document.title = h1Match
+                        ? `${h1Match[1].trim()} - Editor Pro`
+                        : `${file.name.replace(/\.(md|txt)$/i, '')} - Editor Pro`;
+                };
+                reader.readAsText(file);
+            }
+
+            openFileBtn.addEventListener('click', () => fileInput.click());
+
+            fileInput.addEventListener('change', (event) => {
+                const file = event.target.files[0];
+                if (file) handleFile(file);
+                event.target.value = '';
             });
 
-            // Lógica para Arrastrar y Soltar (Drag & Drop)
             ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
-                editorPanel.addEventListener(eventName, (e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
+                editorPanel.addEventListener(eventName, (event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
                 }, false);
             });
 
@@ -449,34 +462,22 @@
                 }, false);
             });
 
-            editorPanel.addEventListener('drop', (e) => {
-                const dt = e.dataTransfer;
-                const files = dt.files;
-                if (files.length > 0) {
-                    handleFile(files[0]);
+            editorPanel.addEventListener('drop', (event) => {
+                if (event.dataTransfer.files.length > 0) {
+                    handleFile(event.dataTransfer.files[0]);
                 }
             }, false);
+        });
+    </script>
 
-            // Función que lee el archivo y lo convierte automáticamente
-            function handleFile(file) {
-                if (!file.name.endsWith('.md') && !file.name.endsWith('.txt')) {
-                    alert('Por favor, sube solo archivos .md o .txt');
-                    return;
-                }
-                
-                const reader = new FileReader();
-                reader.onload = (e) => {
-                    editor.value = e.target.result;
-                    // ¡Aquí ocurre la magia! Renderiza el Markdown automáticamente
-                    renderizar(); 
-                    guardar();
-                    
-                    // Actualizamos el título de la pestaña inmediatamente
-                    const h1Match = editor.value.match(/^#\s+(.+)$/m);
-                    document.title = h1Match ? `${h1Match[1].trim()} - Editor Pro` : file.name.replace('.md', '') + ' - Editor Pro';
-                };
-                reader.readAsText(file);
-            }
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js')
+                    .then(reg => console.log('Service Worker registrado', reg))
+                    .catch(err => console.log('Error al registrar SW', err));
+            });
+        }
     </script>
 </body>
 </html>
