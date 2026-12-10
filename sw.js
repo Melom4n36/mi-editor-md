@@ -1,4 +1,4 @@
-const CACHE_NAME = 'md-editor-v3';
+const CACHE_NAME = 'md-editor-v5';
 const ASSETS = [
   './',
   './index.html',
