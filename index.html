@@ -206,6 +206,10 @@
         <h1>📝 Editor MD Pro</h1>
         <div class="actions">
             <button id="themeToggle" class="icon" title="Cambiar Tema">🌙</button>
+            <!-- NUEVO BOTÓN PARA ABRIR ARCHIVOS -->
+            <button id="openFileBtn">📂 Abrir .md</button>
+            <input type="file" id="fileInput" accept=".md,.txt" style="display: none;">
+            
             <button id="convertBtn">✨ Auto-Formatear</button>
             <button id="saveMdBtn">💾 .MD</button>
             <button id="downloadBtn" class="primary">📄 PDF</button>
@@ -404,6 +408,75 @@
                     .catch(err => console.log('Error al registrar SW', err));
             });
         }
+            // =========================================
+            // LÓGICA PARA CARGAR ARCHIVOS .MD (Botón y Drag & Drop)
+            // =========================================
+            const fileInput = document.getElementById('fileInput');
+            const openFileBtn = document.getElementById('openFileBtn');
+            const editorPanel = document.querySelector('.editor-panel');
+
+            // Al hacer clic en el botón, abrimos el explorador de archivos
+            openFileBtn.addEventListener('click', () => {
+                fileInput.click();
+            });
+
+            // Cuando el usuario selecciona un archivo en el explorador
+            fileInput.addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if (file) {
+                    handleFile(file);
+                }
+                fileInput.value = ''; // Limpiar para permitir subir el mismo archivo otra vez
+            });
+
+            // Lógica para Arrastrar y Soltar (Drag & Drop)
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+                editorPanel.addEventListener(eventName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }, false);
+            });
+
+            ['dragenter', 'dragover'].forEach(eventName => {
+                editorPanel.addEventListener(eventName, () => {
+                    editorPanel.style.border = '2px dashed var(--primary)';
+                }, false);
+            });
+
+            ['dragleave', 'drop'].forEach(eventName => {
+                editorPanel.addEventListener(eventName, () => {
+                    editorPanel.style.border = 'none';
+                }, false);
+            });
+
+            editorPanel.addEventListener('drop', (e) => {
+                const dt = e.dataTransfer;
+                const files = dt.files;
+                if (files.length > 0) {
+                    handleFile(files[0]);
+                }
+            }, false);
+
+            // Función que lee el archivo y lo convierte automáticamente
+            function handleFile(file) {
+                if (!file.name.endsWith('.md') && !file.name.endsWith('.txt')) {
+                    alert('Por favor, sube solo archivos .md o .txt');
+                    return;
+                }
+                
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    editor.value = e.target.result;
+                    // ¡Aquí ocurre la magia! Renderiza el Markdown automáticamente
+                    renderizar(); 
+                    guardar();
+                    
+                    // Actualizamos el título de la pestaña inmediatamente
+                    const h1Match = editor.value.match(/^#\s+(.+)$/m);
+                    document.title = h1Match ? `${h1Match[1].trim()} - Editor Pro` : file.name.replace('.md', '') + ' - Editor Pro';
+                };
+                reader.readAsText(file);
+            }
     </script>
 </body>
 </html>
